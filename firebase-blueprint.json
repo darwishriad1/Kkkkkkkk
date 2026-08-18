@@ -1,0 +1,96 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "System user account and roles",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "username": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "soldierId": { "type": "string" },
+        "unitId": { "type": "string" }
+      },
+      "required": ["id", "name", "role"]
+    },
+    "Soldier": {
+      "title": "Soldier",
+      "description": "Military personnel record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fullName": { "type": "string" },
+        "militaryNumber": { "type": "string" },
+        "rank": { "type": "string" },
+        "unitId": { "type": "string" },
+        "status": { "type": "string" },
+        "joinDate": { "type": "string" },
+        "phoneNumber": { "type": "string" }
+      },
+      "required": ["id", "fullName", "militaryNumber", "unitId"]
+    },
+    "Unit": {
+      "title": "Unit",
+      "description": "Military unit or formation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "commanderName": { "type": "string" },
+        "location": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Daily attendance and readiness record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "soldierId": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["id", "soldierId", "date", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "System activity audit logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "details": { "type": "string" }
+      },
+      "required": ["id", "timestamp", "action"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "/soldiers/{soldierId}": {
+      "schema": "Soldier",
+      "description": "Collection of military personnel records"
+    },
+    "/units/{unitId}": {
+      "schema": "Unit",
+      "description": "Collection of military units and battalions"
+    },
+    "/attendance/{recordId}": {
+      "schema": "Attendance",
+      "description": "Collection of attendance records"
+    },
+    "/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Collection of system audit trail entries"
+    }
+  }
+}

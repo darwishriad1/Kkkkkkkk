@@ -1,0 +1,8 @@
+{
+  "name": "Remix نظام إدارة الجاهزية والتحضير اليومي",
+  "description": "منظومة إدارة شؤون الأفراد والقوة البشرية والجاهزية القتالية المتكاملة المعتمدة على Supabase PostgreSQL مع المزامنة اللحظية Realtime وسياسات الأمان RLS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

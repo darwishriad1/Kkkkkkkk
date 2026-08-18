@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && isValidId(userId);
+      allow write: if isSignedIn() && isValidId(userId);
+    }
+
+    match /soldiers/{soldierId} {
+      allow read: if isSignedIn() && isValidId(soldierId);
+      allow write: if isSignedIn() && isValidId(soldierId);
+    }
+
+    match /units/{unitId} {
+      allow read: if isSignedIn() && isValidId(unitId);
+      allow write: if isSignedIn() && isValidId(unitId);
+    }
+
+    match /attendance/{recordId} {
+      allow read: if isSignedIn() && isValidId(recordId);
+      allow write: if isSignedIn() && isValidId(recordId);
+    }
+
+    match /auditLogs/{logId} {
+      allow read: if isSignedIn() && isValidId(logId);
+      allow create: if isSignedIn() && isValidId(logId);
+      allow update, delete: if false;
+    }
+  }
+}
