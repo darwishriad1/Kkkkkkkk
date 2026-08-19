@@ -55,7 +55,9 @@ import {
   Calendar,
   ChevronRight,
   Milestone,
-  History
+  History,
+  RotateCcw,
+  Archive
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import ExcelImporter from './ExcelImporter';
@@ -105,6 +107,8 @@ interface OrgManagerProps {
   onAddSoldier: (militaryNumber: string, fullName: string, rank: string, unitId: string) => void;
   onEditSoldier: (id: string, militaryNumber: string, fullName: string, rank: string, unitId: string, isActive: boolean) => void;
   onDeleteSoldier: (id: string) => void;
+  onDismissSoldier?: (id: string, reason: string, notes?: string) => void;
+  onReactivateSoldier?: (id: string) => void;
   onTransferSoldier: (
     soldierId: string, 
     targetUnitId: string,
@@ -211,11 +215,13 @@ export default function OrgManager({
   onAddSoldier,
   onEditSoldier,
   onDeleteSoldier,
+  onDismissSoldier,
+  onReactivateSoldier,
   onTransferSoldier,
   onAddLog
 }: OrgManagerProps) {
-  // Tabs: Units Management, Soldiers Management
-  const [activeTab, setActiveTab] = useState<'units' | 'soldiers'>('soldiers');
+  // Tabs: Units Management, Active Soldiers Management, Dismissed / Discharged Records
+  const [activeTab, setActiveTab] = useState<'units' | 'soldiers' | 'dismissed'>('soldiers');
   const [selectedProfileSoldierId, setSelectedProfileSoldierId] = useState<string | null>(null);
 
   // Settings Modal State
@@ -474,15 +480,22 @@ export default function OrgManager({
     setIsMovementHistoryModalOpen(true);
   };
 
-  // Search and filter for soldiers
+  // Search and filter for soldiers with instant persistent caching
   const [soldierSearch, setSoldierSearch] = useState('');
   const [soldierUnitFilter, setSoldierUnitFilter] = useState('all');
   const [soldierRankFilter, setSoldierRankFilter] = useState('all');
   const [soldierStatusFilter, setSoldierStatusFilter] = useState('all');
 
-  // Search results
-  const [searchedSoldiers, setSearchedSoldiers] = useState<Soldier[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
+  // Search results - initialized immediately with in-memory prop data for 0ms instant display!
+  const [searchedSoldiers, setSearchedSoldiers] = useState<Soldier[]>(() => {
+    if (Array.isArray(soldiers) && soldiers.length > 0) {
+      return soldiers.slice(0, 50);
+    }
+    return [];
+  });
+  const [totalCount, setTotalCount] = useState<number>(() => {
+    return Array.isArray(soldiers) ? soldiers.length : 0;
+  });
   const [loadingSoldiers, setLoadingSoldiers] = useState<boolean>(false);
   const [soldierSearchError, setSoldierSearchError] = useState<string | null>(null);
   const [page, setPage] = useState<number>(0);
@@ -496,16 +509,79 @@ export default function OrgManager({
   const desktopContainerRef = useRef<HTMLDivElement>(null);
   const mobileContainerRef = useRef<HTMLDivElement>(null);
 
-  // Debounce search input
+  // Instant counts for active vs dismissed soldiers
+  const activeSoldiersCountTotal = useMemo(() => {
+    return soldiers.filter(s => s.isActive !== false).length;
+  }, [soldiers]);
+
+  const dismissedSoldiersCountTotal = useMemo(() => {
+    return soldiers.filter(s => s.isActive === false || (s.militaryStatus && s.militaryStatus.includes('مفصول'))).length;
+  }, [soldiers]);
+
+  // Helper for ultra-fast instant local filtering
+  const filterLocalSoldiers = (all: Soldier[], q: string, rank: string, unitId: string, status: string, tabMode: string = activeTab) => {
+    if (!Array.isArray(all) || all.length === 0) return [];
+    let list = all;
+    
+    // Tab-level isolation: if in 'dismissed' tab, only show dismissed/inactive soldiers
+    if (tabMode === 'dismissed') {
+      list = list.filter(s => s.isActive === false || (s.militaryStatus && s.militaryStatus.includes('مفصول')));
+    } else if (tabMode === 'soldiers' && status === 'all') {
+      // In active soldiers tab, default to active unless user specifically asked for inactive
+      // or show all if status filter is 'all'
+    }
+
+    const cleanQ = (q || '').trim().toLowerCase();
+    if (cleanQ) {
+      list = list.filter(s => 
+        (s.fullName && s.fullName.toLowerCase().includes(cleanQ)) ||
+        (s.militaryNumber && s.militaryNumber.includes(cleanQ)) ||
+        (s.nationalId && s.nationalId.includes(cleanQ)) ||
+        (s.phoneNumber && s.phoneNumber.includes(cleanQ))
+      );
+    }
+    if (rank && rank !== 'all') {
+      list = list.filter(s => s.rank === rank);
+    }
+    if (unitId && unitId !== 'all') {
+      list = list.filter(s => s.unitId === unitId);
+    }
+    if (status && status !== 'all') {
+      const isAct = status === 'true';
+      list = list.filter(s => s.isActive === isAct);
+    }
+    return list;
+  };
+
+  // Instant local reaction on search or filter change
+  useEffect(() => {
+    if (Array.isArray(soldiers) && soldiers.length > 0) {
+      const immediateFiltered = filterLocalSoldiers(
+        soldiers, 
+        soldierSearch, 
+        soldierRankFilter, 
+        soldierUnitFilter, 
+        soldierStatusFilter,
+        activeTab
+      );
+      setSearchedSoldiers(immediateFiltered.slice(0, Math.max(30, (page + 1) * 30)));
+      setTotalCount(immediateFiltered.length);
+    }
+  }, [soldiers, soldierSearch, soldierRankFilter, soldierUnitFilter, soldierStatusFilter, activeTab]);
+
+  // Debounce search input for background server sync
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(soldierSearch);
-    }, 300);
+    }, 250);
     return () => clearTimeout(handler);
   }, [soldierSearch]);
 
   const fetchSoldiers = async (pageIndex: number, resetList: boolean) => {
-    setLoadingSoldiers(true);
+    // Only show loading spinner if we don't already have local data to display
+    if (searchedSoldiers.length === 0) {
+      setLoadingSoldiers(true);
+    }
     setSoldierSearchError(null);
     try {
       const limit = 30;
@@ -527,42 +603,51 @@ export default function OrgManager({
       const data = await safeJson(res, { results: [], totalCount: 0 });
       
       if (resetList) {
-        setSearchedSoldiers(data.results);
+        if (data.results && data.results.length > 0) {
+          setSearchedSoldiers(data.results);
+          setTotalCount(data.totalCount);
+        }
       } else {
         setSearchedSoldiers(prev => {
           const existingIds = new Set(prev.map(s => s.id));
-          const newItems = data.results.filter((s: Soldier) => !existingIds.has(s.id));
+          const newItems = (data.results || []).filter((s: Soldier) => !existingIds.has(s.id));
           return [...prev, ...newItems];
         });
+        if (data.totalCount !== undefined) {
+          setTotalCount(data.totalCount);
+        }
       }
       
-      setTotalCount(data.totalCount);
       setPage(pageIndex);
-      setHasMore(data.results.length === limit);
+      setHasMore((data.results || []).length === limit);
     } catch (err: any) {
-      console.error("Error fetching soldiers:", err);
-      setSoldierSearchError(err.message || 'خطأ غير متوقع في النظام');
+      console.warn("Notice during background soldiers fetch:", err?.message || err);
+      // If we already have local data, do not wipe it or show an intrusive error banner
+      if (searchedSoldiers.length === 0) {
+        setSoldierSearchError(err.message || 'خطأ في جلب السجلات');
+      }
     } finally {
       setLoadingSoldiers(false);
     }
   };
 
-  // Always fetch soldiers on component mount and filter change
+  // Background server fetch when filters change or when active tab is soldiers
   useEffect(() => {
     if (activeTab === 'soldiers') {
+      // If we don't have soldiers yet or search query is debounced, sync with server
       fetchSoldiers(0, true);
-      setDesktopScrollTop(0);
-      setMobileScrollTop(0);
-      if (desktopContainerRef.current) desktopContainerRef.current.scrollTop = 0;
-      if (mobileContainerRef.current) mobileContainerRef.current.scrollTop = 0;
     }
   }, [debouncedSearch, soldierRankFilter, soldierUnitFilter, soldierStatusFilter, activeTab]);
 
-  // Deletion Confirmation Modal State
+  // Deletion & Discharge Confirmation Modal State
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [deleteTargetType, setDeleteTargetType] = useState<'soldier' | 'unit' | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState('');
   const [deleteTargetName, setDeleteTargetName] = useState('');
+  const [deleteTargetSoldier, setDeleteTargetSoldier] = useState<Soldier | null>(null);
+  const [deleteActionChoice, setDeleteActionChoice] = useState<'dismiss' | 'hard_delete'>('dismiss');
+  const [dischargeReason, setDischargeReason] = useState('قرار فصل إداري / تأديبي');
+  const [dischargeNotes, setDischargeNotes] = useState('');
   const [deleteVerificationCode, setDeleteVerificationCode] = useState('');
 
   const activeSoldiersCount = useMemo(() => {
@@ -908,26 +993,54 @@ export default function OrgManager({
     fetchSoldiers(0, true);
   };
 
-  const handleDeleteSoldierClick = (id: string, name: string) => {
+  const handleDeleteSoldierClick = (soldierOrId: Soldier | string, name?: string) => {
     if (!hasWriteAccess) {
       alert('صلاحية مرفوضة لمسح بيانات الأفراد.');
       return;
     }
+    const targetSoldier = typeof soldierOrId === 'string' 
+      ? soldiers.find(s => s.id === soldierOrId) || null
+      : soldierOrId;
+    const targetId = typeof soldierOrId === 'string' ? soldierOrId : soldierOrId.id;
+    const targetName = typeof soldierOrId === 'string' ? (name || 'عسكري') : soldierOrId.fullName;
+
     setDeleteTargetType('soldier');
-    setDeleteTargetId(id);
-    setDeleteTargetName(name);
+    setDeleteTargetId(targetId);
+    setDeleteTargetName(targetName);
+    setDeleteTargetSoldier(targetSoldier);
+    setDeleteActionChoice('dismiss'); // Default to moving to dismissed records!
+    setDischargeReason('قرار فصل إداري / تأديبي');
+    setDischargeNotes('');
     setDeleteVerificationCode('');
     setIsConfirmOpen(true);
   };
 
   const handleConfirmDelete = () => {
-    if (deleteVerificationCode !== 'تأكيد') return;
-
     if (deleteTargetType === 'soldier') {
-      onDeleteSoldier(deleteTargetId);
-      onAddLog('حذف', 'الأفراد', `مسح سجل العسكري (${deleteTargetName}) من القوة.`);
+      if (deleteActionChoice === 'dismiss') {
+        // Transfer / Dismiss soldier to dismissed records
+        if (onDismissSoldier) {
+          onDismissSoldier(deleteTargetId, dischargeReason, dischargeNotes);
+        } else {
+          onEditSoldier(
+            deleteTargetId,
+            deleteTargetSoldier?.militaryNumber || '',
+            deleteTargetSoldier?.fullName || deleteTargetName,
+            deleteTargetSoldier?.rank || '',
+            deleteTargetSoldier?.unitId || '',
+            false
+          );
+          onAddLog('تعديل', 'الأفراد', `فصل ونقل العسكري (${deleteTargetName}) إلى سجلات المفصولين (${dischargeReason}).`);
+        }
+      } else {
+        // Permanent hard delete
+        if (deleteVerificationCode !== 'تأكيد') return;
+        onDeleteSoldier(deleteTargetId);
+        onAddLog('حذف', 'الأفراد', `مسح سجل العسكري (${deleteTargetName}) نهائياً من قاعدة البيانات.`);
+      }
       fetchSoldiers(0, true);
     } else if (deleteTargetType === 'unit') {
+      if (deleteVerificationCode !== 'تأكيد') return;
       onDeleteUnit(deleteTargetId);
       onAddLog('حذف', 'الوحدات', `مسح الوحدة العسكرية (${deleteTargetName}) من الهيكل التنظيمي.`);
     }
@@ -936,6 +1049,7 @@ export default function OrgManager({
     setDeleteTargetType(null);
     setDeleteTargetId('');
     setDeleteTargetName('');
+    setDeleteTargetSoldier(null);
     setDeleteVerificationCode('');
   };
 
@@ -1166,7 +1280,7 @@ export default function OrgManager({
         isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white/90 border-slate-200'
       }`}>
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className={`grid grid-cols-2 flex-1 sm:flex-initial p-0.5 rounded-xl gap-1 border ${
+          <div className={`grid grid-cols-3 flex-1 sm:flex-initial p-0.5 rounded-xl gap-1 border ${
             isDarkMode ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
           }`}>
             <button
@@ -1174,7 +1288,7 @@ export default function OrgManager({
                 triggerHaptic(10);
                 setActiveTab('units');
               }}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 activeTab === 'units' 
                   ? 'bg-emerald-800 text-white shadow-xs' 
                   : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
@@ -1188,14 +1302,28 @@ export default function OrgManager({
                 triggerHaptic(10);
                 setActiveTab('soldiers');
               }}
-              className={`flex items-center justify-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-md text-xs font-black transition-all cursor-pointer ${
+              className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 activeTab === 'soldiers' 
                   ? 'bg-emerald-800 text-white shadow-xs' 
                   : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>القوة والأفراد ({soldiers.length})</span>
+              <span>القوة الفعلية ({activeSoldiersCountTotal})</span>
+            </button>
+            <button
+              onClick={() => {
+                triggerHaptic(10);
+                setActiveTab('dismissed');
+              }}
+              className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                activeTab === 'dismissed' 
+                  ? 'bg-rose-700 text-white shadow-xs' 
+                  : isDarkMode ? 'text-slate-400 hover:text-rose-400' : 'text-slate-600 hover:text-rose-700 hover:bg-rose-50'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>سجلات المفصولين ({dismissedSoldiersCountTotal})</span>
             </button>
           </div>
         </div>
@@ -1621,7 +1749,7 @@ export default function OrgManager({
                 {/* Unit Dropdown */}
                 {currentUser.role !== 'commander_unit' && currentUser.role !== 'data_writer' ? (
                   <select
-                    value={soldierUnitFilter}
+                    value={soldierUnitFilter || 'all'}
                     onChange={(e) => setSoldierUnitFilter(e.target.value)}
                     className="bg-white border border-slate-200 text-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-bold focus:outline-hidden cursor-pointer max-w-[140px] truncate"
                   >
@@ -1638,7 +1766,7 @@ export default function OrgManager({
 
                 {/* Rank Filter */}
                 <select
-                  value={soldierRankFilter}
+                  value={soldierRankFilter || 'all'}
                   onChange={(e) => setSoldierRankFilter(e.target.value)}
                   className="bg-white border border-slate-200 text-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-bold focus:outline-hidden cursor-pointer max-w-[120px] truncate"
                 >
@@ -1650,7 +1778,7 @@ export default function OrgManager({
 
                 {/* Status Filter */}
                 <select
-                  value={soldierStatusFilter}
+                  value={soldierStatusFilter || 'all'}
                   onChange={(e) => setSoldierStatusFilter(e.target.value)}
                   className="bg-white border border-slate-200 text-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-bold focus:outline-hidden cursor-pointer max-w-[110px] truncate"
                 >
@@ -1789,6 +1917,25 @@ export default function OrgManager({
                                 >
                                   <Milestone className="w-3.5 h-3.5 text-amber-600" />
                                 </button>
+
+                                {/* Reactivate / Restore Button for Inactive / Dismissed Soldiers */}
+                                {(!soldier.isActive || (soldier.militaryStatus && soldier.militaryStatus.includes('مفصول'))) && (
+                                  <button
+                                    onClick={() => {
+                                      if (onReactivateSoldier) {
+                                        onReactivateSoldier(soldier.id);
+                                      } else {
+                                        onEditSoldier(soldier.id, soldier.militaryNumber, soldier.fullName, soldier.rank, soldier.unitId, true);
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors border border-emerald-200 cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                                    title="استعادة العسكري إلى الخدمة النشطة بالقوة"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span className="hidden xl:inline">استعادة للخدمة</span>
+                                  </button>
+                                )}
+
                                 {currentUser.role !== 'operations' && (
                                   <>
                                     <button
@@ -1806,9 +1953,9 @@ export default function OrgManager({
                                       <ArrowLeftRight className="w-3.5 h-3.5" />
                                     </button>
                                     <button
-                                      onClick={() => handleDeleteSoldierClick(soldier.id, soldier.fullName)}
+                                      onClick={() => handleDeleteSoldierClick(soldier)}
                                       className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors border border-transparent hover:border-rose-200 cursor-pointer"
-                                      title="حذف"
+                                      title="حذف / نقل لسجل المفصولين"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
@@ -1882,6 +2029,23 @@ export default function OrgManager({
 
                         {/* Mobile Buttons Bar */}
                         <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 flex-wrap">
+                          {/* Quick Restore Button for Inactive / Dismissed */}
+                          {(!soldier.isActive || (soldier.militaryStatus && soldier.militaryStatus.includes('مفصول'))) && (
+                            <button
+                              onClick={() => {
+                                if (onReactivateSoldier) {
+                                  onReactivateSoldier(soldier.id);
+                                } else {
+                                  onEditSoldier(soldier.id, soldier.militaryNumber, soldier.fullName, soldier.rank, soldier.unitId, true);
+                                }
+                              }}
+                              className="py-1.5 px-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold rounded-lg transition-colors flex items-center justify-center gap-1"
+                            >
+                              <RotateCcw className="w-3 h-3 text-emerald-600" />
+                              <span>استعادة للخدمة</span>
+                            </button>
+                          )}
+
                           <button
                             onClick={() => setSelectedProfileSoldierId(soldier.id)}
                             className="flex-1 min-w-[90px] py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold rounded-lg transition-colors flex items-center justify-center gap-1"
@@ -1914,7 +2078,7 @@ export default function OrgManager({
                                 نقل
                               </button>
                               <button
-                                onClick={() => handleDeleteSoldierClick(soldier.id, soldier.fullName)}
+                                onClick={() => handleDeleteSoldierClick(soldier)}
                                 className="py-1.5 px-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold rounded-lg transition-colors"
                               >
                                 حذف
@@ -1990,7 +2154,7 @@ export default function OrgManager({
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">المستوى العسكري للتشكيل</label>
                   <select
-                    value={unitType}
+                    value={unitType || 'كتيبة'}
                     onChange={(e) => setUnitType(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden"
                   >
@@ -2007,7 +2171,7 @@ export default function OrgManager({
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">تبعية السيطرة (الوحدة الأعلى)</label>
                   <select
-                    value={unitParentId}
+                    value={unitParentId || ''}
                     onChange={(e) => setUnitParentId(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden"
                   >
@@ -2094,7 +2258,7 @@ export default function OrgManager({
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">الرتبة العسكرية</label>
                   <select
-                    value={soldierRank}
+                    value={soldierRank || ''}
                     onChange={(e) => setSoldierRank(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden"
                   >
@@ -2122,7 +2286,7 @@ export default function OrgManager({
                   <label className="block text-xs font-bold text-slate-600 mb-1">الوحدة العسكرية التابع لها</label>
                   <select
                     required
-                    value={soldierUnitId}
+                    value={soldierUnitId || ''}
                     onChange={(e) => setSoldierUnitId(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden"
                   >
@@ -2183,7 +2347,7 @@ export default function OrgManager({
                 <label className="block text-xs font-bold text-slate-600 mb-1">الوحدة العسكرية الجديدة المراد النقل إليها</label>
                 <select
                   required
-                  value={transferTargetUnitId}
+                  value={transferTargetUnitId || ''}
                   onChange={(e) => setTransferTargetUnitId(e.target.value)}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden"
                 >
@@ -2238,41 +2402,159 @@ export default function OrgManager({
         </div>
       )}
 
-      {/* DELETION CONFIRMATION BOTTOM SHEET MODAL */}
+      {/* DELETION & DISMISSAL CONFIRMATION BOTTOM SHEET MODAL */}
       {isConfirmOpen && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-          <div className={`w-full sm:max-w-md border rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl text-right animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 fade-in duration-200 font-sans ${
-            isDarkMode ? 'bg-slate-900 border-rose-900 text-slate-100' : 'bg-white border-rose-200 text-slate-900'
+          <div className={`w-full sm:max-w-lg border rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl text-right animate-in slide-in-from-bottom sm:slide-in-from-bottom-0 fade-in duration-200 font-sans max-h-[90vh] overflow-y-auto ${
+            isDarkMode ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
           }`}>
             <div className="w-12 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto sm:hidden mb-3" />
 
-            <div className="flex items-center gap-2 text-rose-600 pb-2 border-b border-rose-100 dark:border-rose-950">
-              <ShieldAlert className="w-5 h-5 shrink-0" />
-              <h3 className="text-base font-extrabold">تأكيد إجراء الحذف النهائي</h3>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-400">
+                  <ShieldAlert className="w-5 h-5 shrink-0" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold">
+                    {deleteTargetType === 'soldier' ? 'إجراء حذف أو فصل الفرد العسكري' : 'تأكيد حذف الوحدة العسكرية'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-bold mt-0.5">
+                    {deleteTargetType === 'soldier' 
+                      ? 'حدد خيار النقل إلى سجلات المفصولين (موصى به) أو الحذف النهائي' 
+                      : 'سيتم إزالة الوحدة من الهيكل التنظيمي'}
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsConfirmOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
+            {/* Target Card Info */}
             <div className={`border rounded-xl p-3 my-3 text-xs ${
-              isDarkMode ? 'bg-rose-950/40 border-rose-900/60' : 'bg-rose-50 border-rose-100'
+              isDarkMode ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'
             }`}>
-              <span className={`block ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>العنصر المراد حذفه:</span>
-              <span className="text-sm font-black text-rose-500 block mt-0.5">{deleteTargetName}</span>
+              <div className="flex items-center justify-between">
+                <span className={`block font-bold ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {deleteTargetType === 'soldier' ? 'الفرد العسكري:' : 'الوحدة العسكرية:'}
+                </span>
+                {deleteTargetSoldier && (
+                  <span className="font-mono text-[10px] bg-slate-200 dark:bg-slate-700 px-2 py-0.5 rounded font-black">
+                    رقم: {deleteTargetSoldier.militaryNumber}
+                  </span>
+                )}
+              </div>
+              <span className="text-sm font-black text-slate-900 dark:text-slate-100 block mt-1">
+                {deleteTargetSoldier ? `${deleteTargetSoldier.rank} / ${deleteTargetName}` : deleteTargetName}
+              </span>
             </div>
 
-            <p className={`text-xs mb-3 leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
-              تنبيه: سيتم إزالة السجل بشكل نهائي من قاعدة البيانات. اكتب كلمة <span className="font-extrabold text-rose-500">تأكيد</span> للبدء بالحذف:
-            </p>
+            {deleteTargetType === 'soldier' ? (
+              <div className="space-y-4 my-3">
+                {/* Action Choice Tabs */}
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteActionChoice('dismiss')}
+                    className={`py-2 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      deleteActionChoice === 'dismiss'
+                        ? 'bg-rose-700 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    }`}
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>نقل لسجلات المفصولين</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteActionChoice('hard_delete')}
+                    className={`py-2 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      deleteActionChoice === 'hard_delete'
+                        ? 'bg-slate-900 text-rose-400 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>حذف نهائي</span>
+                  </button>
+                </div>
 
-            <input
-              type="text"
-              value={deleteVerificationCode}
-              onChange={(e) => setDeleteVerificationCode(e.target.value)}
-              placeholder="اكتب تأكيد هنا"
-              className={`w-full border focus:border-rose-600 rounded-xl px-3 py-2 text-xs font-black text-center mb-4 focus:outline-hidden ${
-                isDarkMode 
-                  ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder-slate-500' 
-                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'
-              }`}
-            />
+                {deleteActionChoice === 'dismiss' ? (
+                  <div className="space-y-3 p-3 bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 rounded-xl">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-bold">
+                      💡 سيتم استبعاد العسكري من القوة الفعلية للوحدة مع حفظ كافة بياناته وسجلاته العسكرية في <span className="text-rose-700 dark:text-rose-400">سجلات المفصولين</span>، مع إمكانية استعادته مستقبلاً بنقرة واحدة.
+                    </p>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        سبب الفصل / الاستبعاد:
+                      </label>
+                      <select
+                        value={dischargeReason}
+                        onChange={(e) => setDischargeReason(e.target.value)}
+                        className="w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden focus:border-rose-600"
+                      >
+                        <option value="قرار فصل إداري / تأديبي">قرار فصل إداري / تأديبي</option>
+                        <option value="إنهاء خدمة وبلوغ السن">إنهاء خدمة وبلوغ السن القانوني</option>
+                        <option value="استقالة مقبولة وإنهاء عقد">استقالة مقبولة وإنهاء عقد</option>
+                        <option value="انقطاع وغياب مستمر">انقطاع وغياب مستمر عن الخدمة</option>
+                        <option value="عدم لياقة طبية / تقرير صحي">عدم لياقة طبية / تقرير صحي</option>
+                        <option value="استبعاد ونقل خارج الملاك">استبعاد ونقل خارج ملاك القوة</option>
+                        <option value="شهيد / وفاة">شهيد / وفاة</option>
+                        <option value="سبب إداري آخر">سبب إداري آخر</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        رقم وتاريخ قرار الفصل / ملاحظات إدارية:
+                      </label>
+                      <input
+                        type="text"
+                        value={dischargeNotes}
+                        onChange={(e) => setDischargeNotes(e.target.value)}
+                        placeholder="مثال: قرار وزاري رقم 412 بتأريخ 2026/05/10"
+                        className="w-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-hidden focus:border-rose-600"
+                      >
+                      </input>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl">
+                    <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-bold">
+                      ⚠️ تحذير: سيتم مسح بطاقة العسكري وكافة بياناته نهائياً من قاعدة البيانات السحابية ولا يمكن التراجع عنها.
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 font-bold">
+                      اكتب كلمة <span className="font-black text-rose-600">تأكيد</span> للبدء بالحذف النهائي:
+                    </p>
+                    <input
+                      type="text"
+                      value={deleteVerificationCode}
+                      onChange={(e) => setDeleteVerificationCode(e.target.value)}
+                      placeholder="اكتب تأكيد هنا"
+                      className="w-full border focus:border-rose-600 rounded-xl px-3 py-2 text-xs font-black text-center focus:outline-hidden bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="my-3 space-y-2">
+                <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
+                  تنبيه: سيتم إزالة الوحدة بشكل نهائي من الهيكل. اكتب كلمة <span className="font-extrabold text-rose-500">تأكيد</span>:
+                </p>
+                <input
+                  type="text"
+                  value={deleteVerificationCode}
+                  onChange={(e) => setDeleteVerificationCode(e.target.value)}
+                  placeholder="اكتب تأكيد هنا"
+                  className="w-full border focus:border-rose-600 rounded-xl px-3 py-2 text-xs font-black text-center focus:outline-hidden bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                />
+              </div>
+            )}
 
             <div className={`flex gap-2 justify-end pt-3 border-t ${
               isDarkMode ? 'border-slate-800' : 'border-slate-100'
@@ -2284,20 +2566,32 @@ export default function OrgManager({
                   isDarkMode ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                تراجع
+                إلغاء
               </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={deleteVerificationCode !== 'تأكيد'}
-                className={`px-5 py-2 rounded-xl text-xs font-black text-white transition-all ${
-                  deleteVerificationCode === 'تأكيد'
-                    ? 'bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-xs active:scale-95'
-                    : 'bg-slate-300 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
-                }`}
-              >
-                حذف نهائي
-              </button>
+
+              {deleteTargetType === 'soldier' && deleteActionChoice === 'dismiss' ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="px-5 py-2 rounded-xl text-xs font-black text-white bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-xs active:scale-95 transition-all flex items-center gap-1.5"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>تأكيد النقل لسجل المفصولين</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  disabled={deleteVerificationCode !== 'تأكيد'}
+                  className={`px-5 py-2 rounded-xl text-xs font-black text-white transition-all ${
+                    deleteVerificationCode === 'تأكيد'
+                      ? 'bg-rose-700 hover:bg-rose-800 cursor-pointer shadow-xs active:scale-95'
+                      : 'bg-slate-300 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                  }`}
+                >
+                  حذف نهائي
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -4146,7 +4440,7 @@ export default function OrgManager({
                       التشكيل المستهدف (الجهة المنقول إليها):
                     </label>
                     <select
-                      value={quickMassTransferModal.destinationUnitId}
+                      value={quickMassTransferModal?.destinationUnitId || ''}
                       onChange={(e) => setQuickMassTransferModal(prev => prev ? { ...prev, destinationUnitId: e.target.value } : null)}
                       className={`w-full p-2 rounded-xl border text-xs font-black focus:outline-hidden ${
                         isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
@@ -4317,7 +4611,7 @@ export default function OrgManager({
                   <div className={`p-3 rounded-2xl border ${isDarkMode ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                     <span className="text-[10px] text-slate-400 block font-bold">مستوى الأسبقية:</span>
                     <select
-                      value={opOrderModal.priority}
+                      value={opOrderModal?.priority || 'عادي'}
                       onChange={(e) => setOpOrderModal(prev => prev ? { ...prev, priority: e.target.value as any } : null)}
                       className={`w-full mt-1 p-2 rounded-xl border text-xs font-black focus:outline-hidden ${
                         isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'

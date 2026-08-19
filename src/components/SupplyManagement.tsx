@@ -685,7 +685,7 @@ export default function SupplyManagement({
         {/* Filter Dropdowns */}
         <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
           <select
-            value={selectedCategory}
+            value={selectedCategory || 'ALL'}
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 whitespace-nowrap"
           >
@@ -699,7 +699,7 @@ export default function SupplyManagement({
           </select>
 
           <select
-            value={selectedStatus}
+            value={selectedStatus || 'ALL'}
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 whitespace-nowrap"
           >
@@ -710,7 +710,7 @@ export default function SupplyManagement({
           </select>
 
           <select
-            value={selectedCondition}
+            value={selectedCondition || 'ALL'}
             onChange={(e) => setSelectedCondition(e.target.value)}
             className="p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-600 whitespace-nowrap"
           >

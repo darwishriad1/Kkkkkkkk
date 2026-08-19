@@ -3487,7 +3487,7 @@ function DashboardContent({
                           <Filter className="w-3.5 h-3.5 text-slate-500" />
                           <span className="text-xs font-bold text-slate-600">الأيام المسجلة:</span>
                           <select
-                            value={selectedDailyDate || latestDate}
+                            value={selectedDailyDate || latestDate || ''}
                             onChange={(e) => setSelectedDailyDate(e.target.value)}
                             className="bg-transparent text-xs font-bold font-mono text-slate-800 focus:outline-none cursor-pointer"
                           >
@@ -3995,7 +3995,7 @@ function DashboardContent({
                     className="bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1 text-emerald-300 font-mono font-bold text-xs focus:outline-none cursor-pointer"
                   />
                   <select
-                    value={selectedDailyDate || latestDate}
+                    value={selectedDailyDate || latestDate || ''}
                     onChange={(e) => {
                       setSelectedDailyDate(e.target.value);
                       setTimeout(() => generateReportPreview(activeReport.type), 50);
@@ -7042,7 +7042,7 @@ function DashboardContent({
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">الجهة الآمرة والمانحة *</label>
                   <select
-                    value={leaveGrantingAuthority}
+                    value={leaveGrantingAuthority || 'قيادة الكتيبة'}
                     onChange={(e) => setLeaveGrantingAuthority(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white cursor-pointer"
                   >

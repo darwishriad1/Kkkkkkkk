@@ -856,6 +856,55 @@ export default function App() {
     }
   }, [soldiers, setSoldiers, handleAddLog]);
 
+  const handleDismissSoldier = useCallback(async (id: string, reason: string, notes?: string) => {
+    const soldier = soldiers.find(s => s.id === id);
+    const soldierName = soldier ? soldier.fullName : 'عسكري غير معروف';
+    const statusText = `مفصول (${reason})`;
+    
+    setSoldiers(prev => prev.map(s => s.id === id ? { 
+      ...s, 
+      isActive: false, 
+      militaryStatus: statusText,
+      specialization: notes ? `${s.specialization || ''} [قرار الفصل: ${notes}]` : s.specialization
+    } : s));
+
+    handleAddLog('تعديل', 'سجل الأفراد والعديد', `فصل ونقل العسكري (${soldierName}) إلى سجلات المفصولين والأرشيف بسبب: ${reason} ${notes ? `- ملاحظات: ${notes}` : ''}`);
+    triggerToast(`تم نقل (${soldierName}) إلى سجلات المفصولين بنجاح 📁`, 'success');
+
+    try {
+      await soldiersService.updateSoldier(id, { 
+        isActive: false, 
+        militaryStatus: statusText,
+        specialization: notes ? `${soldier?.specialization || ''} [قرار الفصل: ${notes}]` : soldier?.specialization
+      });
+    } catch (e) {
+      console.error("Error dismissing soldier:", e);
+    }
+  }, [soldiers, setSoldiers, handleAddLog]);
+
+  const handleReactivateSoldier = useCallback(async (id: string) => {
+    const soldier = soldiers.find(s => s.id === id);
+    const soldierName = soldier ? soldier.fullName : 'عسكري غير معروف';
+    
+    setSoldiers(prev => prev.map(s => s.id === id ? { 
+      ...s, 
+      isActive: true, 
+      militaryStatus: 'على رأس العمل'
+    } : s));
+
+    handleAddLog('تعديل', 'سجل الأفراد والعديد', `استعادة وإعادة تفعيل العسكري (${soldierName}) إلى الخدمة الفعلية بقوة الوحدة.`);
+    triggerToast(`تمت استعادة (${soldierName}) إلى الخدمة النشطة بنجاح 🟢`, 'success');
+
+    try {
+      await soldiersService.updateSoldier(id, { 
+        isActive: true, 
+        militaryStatus: 'على رأس العمل'
+      });
+    } catch (e) {
+      console.error("Error reactivating soldier:", e);
+    }
+  }, [soldiers, setSoldiers, handleAddLog]);
+
   // Users CRUD
   const handleAddUser = useCallback(async (newUserPayload: Omit<UserType, 'id'> & { id?: string }) => {
     const id = newUserPayload.id || `u_${Date.now()}`;
@@ -1048,9 +1097,17 @@ export default function App() {
   // 1. AUTH LOADING STATE
   if (loadingAuth) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-slate-100" dir="rtl">
-        <Loader2 className="w-10 h-10 text-emerald-400 animate-spin mb-4" />
-        <p className="font-sans text-sm tracking-wide text-slate-300">يتم التحقق من الصلاحيات الأمنية والربط السحابي...</p>
+      <div className="min-h-screen bg-gradient-to-br from-[#060a14] via-[#0d1629] to-[#080d1a] flex flex-col items-center justify-center p-6 text-slate-100 font-sans select-none" dir="rtl">
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-6 shadow-2xl">
+          <ShieldCheck className="w-8 h-8 drop-shadow-[0_0_15px_rgba(245,166,35,0.6)]" />
+        </div>
+        <div className="flex items-center gap-3 bg-slate-900/80 border border-white/10 px-5 py-3 rounded-2xl backdrop-blur-xl shadow-2xl">
+          <Loader2 className="w-5 h-5 text-amber-400 animate-spin shrink-0" />
+          <div className="text-right">
+            <div className="text-xs font-bold text-amber-400">جاري الدخول وتحميل البيانات</div>
+            <div className="text-[11px] text-slate-300 mt-0.5">يتم التحقق من الصلاحيات الأمنية والربط السحابي...</div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -1465,6 +1522,8 @@ export default function App() {
                 onAddSoldier={handleAddSoldier}
                 onEditSoldier={handleEditSoldier}
                 onDeleteSoldier={handleDeleteSoldier}
+                onDismissSoldier={handleDismissSoldier}
+                onReactivateSoldier={handleReactivateSoldier}
                 onTransferSoldier={handleTransferSoldier}
               />
             </div>

@@ -452,7 +452,7 @@ export default function SoldierAccountsSection({
               {/* Unit Filter */}
               <div>
                 <select
-                  value={selectedUnitId}
+                  value={selectedUnitId || 'all'}
                   onChange={(e) => setSelectedUnitId(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none"
                 >
@@ -466,7 +466,7 @@ export default function SoldierAccountsSection({
               {/* Battalion Filter */}
               <div>
                 <select
-                  value={selectedBattalion}
+                  value={selectedBattalion || 'all'}
                   onChange={(e) => setSelectedBattalion(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none"
                 >
@@ -480,7 +480,7 @@ export default function SoldierAccountsSection({
               {/* Account Status Filter */}
               <div>
                 <select
-                  value={selectedStatus}
+                  value={selectedStatus || 'all'}
                   onChange={(e) => setSelectedStatus(e.target.value as any)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none"
                 >
@@ -843,7 +843,7 @@ export default function SoldierAccountsSection({
                       <div className="pt-2">
                         <label className="text-[11px] font-bold text-slate-600 block mb-1">اختر الوحدة / اللواء:</label>
                         <select
-                          value={bulkUnitId}
+                          value={bulkUnitId || 'all'}
                           onChange={(e) => setBulkUnitId(e.target.value)}
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold"
                         >
@@ -859,7 +859,7 @@ export default function SoldierAccountsSection({
                       <div className="pt-2">
                         <label className="text-[11px] font-bold text-slate-600 block mb-1">اختر الكتيبة:</label>
                         <select
-                          value={bulkBattalion}
+                          value={bulkBattalion || 'all'}
                           onChange={(e) => setBulkBattalion(e.target.value)}
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold"
                         >

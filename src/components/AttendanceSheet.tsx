@@ -985,7 +985,7 @@ export default function AttendanceSheet({
                   <Layers className="w-4 h-4 text-teal-600 ml-1.5 shrink-0" />
                   <span className="text-[11px] text-slate-500 font-bold ml-1.5 hidden sm:inline">الوحدة:</span>
                   <select
-                    value={selectedUnitId}
+                    value={selectedUnitId || 'all'}
                     onChange={(e) => {
                       setSelectedUnitId(e.target.value);
                       setCurrentPage(1);
@@ -1013,7 +1013,7 @@ export default function AttendanceSheet({
                 <Sliders className="w-4 h-4 text-blue-600 ml-1.5 shrink-0" />
                 <span className="text-[11px] text-slate-500 font-bold ml-1.5 hidden sm:inline">الحالة:</span>
                 <select
-                  value={mobileStatusFilter}
+                  value={mobileStatusFilter || 'all'}
                   onChange={(e) => {
                     setMobileStatusFilter(e.target.value as any);
                     setCurrentPage(1);
@@ -1820,10 +1820,10 @@ export default function AttendanceSheet({
                           <span className="font-mono text-xs font-bold">{dayNum}</span>
                           {/* Column Quick Apply dropdown indicator */}
                           <select 
+                            value=""
                             onChange={(e) => {
                               if (e.target.value) {
                                 handleApplyColumnStatus(date, e.target.value as AttendanceStatusCode);
-                                e.target.value = ''; // Reset select after applying
                               }
                             }}
                             className="opacity-0 group-hover:opacity-100 transition-opacity bg-white border border-slate-300 rounded text-[9px] font-bold p-0 w-8 h-4 cursor-pointer mt-0.5"
@@ -1897,10 +1897,10 @@ export default function AttendanceSheet({
                           {/* Quick Row action selector */}
                           <select
                             title="تطبيق حالة لكامل أيام الشهر لهذا العسكري"
+                            value=""
                             onChange={(e) => {
                               if (e.target.value) {
                                 handleApplyRowStatus(soldier.id, e.target.value as AttendanceStatusCode);
-                                e.target.value = ''; // Reset select
                               }
                             }}
                             className="opacity-0 group-hover:opacity-100 transition-opacity bg-slate-100 border border-slate-300 rounded text-[9px] font-bold p-0.5 w-12 cursor-pointer"

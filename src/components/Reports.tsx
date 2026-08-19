@@ -1410,7 +1410,7 @@ export default function Reports({
                       <div className="space-y-1">
                         <label className="text-[10px] text-slate-400 font-bold block">الكتيبة / الوحـدة:</label>
                         <select
-                          value={selectedUnitId}
+                          value={selectedUnitId || 'all'}
                           onChange={(e) => setSelectedUnitId(e.target.value)}
                           className="w-full bg-slate-900 border border-slate-800 p-2 rounded-xl text-xs font-bold text-white focus:border-amber-500 outline-none"
                         >
@@ -1425,7 +1425,7 @@ export default function Reports({
                       <div className="space-y-1">
                         <label className="text-[10px] text-slate-400 font-bold block">الرتبـة العسكرية:</label>
                         <select
-                          value={selectedRank}
+                          value={selectedRank || 'all'}
                           onChange={(e) => setSelectedRank(e.target.value)}
                           className="w-full bg-slate-900 border border-slate-800 p-2 rounded-xl text-xs font-bold text-white focus:border-amber-500 outline-none"
                         >
@@ -1440,7 +1440,7 @@ export default function Reports({
                       <div className="space-y-1">
                         <label className="text-[10px] text-slate-400 font-bold block">السلاح / الاختصاص:</label>
                         <select
-                          value={selectedWeapon}
+                          value={selectedWeapon || 'all'}
                           onChange={(e) => setSelectedWeapon(e.target.value)}
                           className="w-full bg-slate-900 border border-slate-800 p-2 rounded-xl text-xs font-bold text-white focus:border-amber-500 outline-none"
                         >

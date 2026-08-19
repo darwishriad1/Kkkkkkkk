@@ -390,7 +390,7 @@ export default function OfficialMemoSurveyModal({
                     <div>
                       <label className="block text-slate-300 font-bold mb-1">صلة القرابة:</label>
                       <select
-                        value={emergencyRelation}
+                        value={emergencyRelation || 'أب'}
                         onChange={(e) => setEmergencyRelation(e.target.value)}
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-white font-bold text-xs outline-none focus:border-amber-500"
                       >
@@ -447,7 +447,7 @@ export default function OfficialMemoSurveyModal({
                     <div>
                       <label className="block text-slate-300 font-bold mb-1">فصيلة الدم:</label>
                       <select
-                        value={bloodType}
+                        value={bloodType || 'O+'}
                         onChange={(e) => setBloodType(e.target.value)}
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-emerald-400 font-black text-xs outline-none focus:border-amber-500 font-mono"
                       >

@@ -3467,7 +3467,7 @@ export default function SoldierProfile({
                                 </td>
                                 <td className="p-2.5 text-center">
                                   <select
-                                    value={item.normCode === 'unrecorded' ? '' : item.normCode}
+                                    value={!item.normCode || item.normCode === 'unrecorded' ? '' : item.normCode}
                                     onChange={(e) => handleSingleDayAttendanceChange(item.dateStr, e.target.value as any)}
                                     className="bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs rounded-xl px-2 py-1 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
                                   >
@@ -5495,7 +5495,7 @@ export default function SoldierProfile({
                 <div>
                   <label className="block text-[10px] font-black text-slate-600 mb-1">فصيلة الدم</label>
                   <select
-                    value={editBloodType}
+                    value={editBloodType || 'A+'}
                     onChange={(e) => setEditBloodType(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-800 cursor-pointer"
                   >
@@ -5613,7 +5613,7 @@ export default function SoldierProfile({
                 <div>
                   <label className="block text-[10px] font-black text-slate-600 mb-1">حالة الفرد الحالية</label>
                   <select
-                    value={editMilStatus}
+                    value={editMilStatus || 'على رأس العمل'}
                     onChange={(e) => setEditMilStatus(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-bold text-slate-800 cursor-pointer"
                   >

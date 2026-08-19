@@ -1,24 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   User, 
   Lock, 
   Eye, 
   EyeOff, 
-  ArrowLeft, 
   Moon, 
   Sun, 
-  ShieldAlert, 
   ShieldCheck, 
-  Smartphone, 
-  Info, 
-  LockKeyhole, 
+  AlertCircle, 
   Loader2,
   X,
-  Database,
+  HelpCircle,
+  LogIn,
   CheckCircle2,
-  Server
+  LockKeyhole,
+  Clock,
+  Sparkles,
+  History,
+  ChevronDown,
+  Trash2
 } from 'lucide-react';
-import { testSupabaseClientConnection } from '../lib/supabase';
 
 interface LoginPageProps {
   loginUsername: string;
@@ -29,12 +30,14 @@ interface LoginPageProps {
   loadingAuth: boolean;
   handleLogin?: (e: React.FormEvent) => void;
   handleLocalLogin?: (e: React.FormEvent) => void;
-  handleGoogleLogin: () => void;
-  otpEnabled: boolean;
-  setOtpEnabled: (val: boolean) => void;
-  otpValue: string;
-  setOtpValue: (val: string) => void;
+  handleGoogleLogin?: () => void;
+  otpEnabled?: boolean;
+  setOtpEnabled?: (val: boolean) => void;
+  otpValue?: string;
+  setOtpValue?: (val: string) => void;
 }
+
+const RECENT_ACCOUNTS_KEY = 'recent_logged_in_accounts';
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   loginUsername,
@@ -45,352 +48,703 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   loadingAuth,
   handleLogin,
   handleLocalLogin,
-  handleGoogleLogin,
-  otpEnabled,
-  setOtpEnabled,
-  otpValue,
-  setOtpValue,
 }) => {
   const submitHandler = handleLogin || handleLocalLogin;
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>('light');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [capsLockActive, setCapsLockActive] = useState(false);
-  const [showForgotHelp, setShowForgotHelp] = useState(false);
-  const [cloudStatus, setCloudStatus] = useState<{ checked: boolean; ok: boolean; latency?: number }>({ checked: false, ok: true });
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [currentTime, setCurrentTime] = useState<string>('');
+  
+  // Recent Accounts State
+  const [recentAccounts, setRecentAccounts] = useState<string[]>([]);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  
+  // Long-Press Deletion State
+  const [accountPendingDelete, setAccountPendingDelete] = useState<string | null>(null);
+  const [holdingAccount, setHoldingAccount] = useState<string | null>(null);
+  const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isLongPressTriggeredRef = useRef(false);
 
-  // Test Supabase connection on load
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Load saved accounts from localStorage on mount
   useEffect(() => {
-    let isMounted = true;
-    testSupabaseClientConnection().then(res => {
-      if (isMounted) {
-        setCloudStatus({ checked: true, ok: res.success, latency: res.latencyMs });
+    try {
+      const saved = localStorage.getItem(RECENT_ACCOUNTS_KEY);
+      if (saved) {
+        const parsed: string[] = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRecentAccounts(parsed);
+          // Pre-fill with the latest used account if empty
+          if (!loginUsername) {
+            setLoginUsername(parsed[0]);
+          }
+        }
       }
-    });
-    return () => {
-      isMounted = false;
-    };
+    } catch (e) {
+      console.error('Error loading recent accounts', e);
+    }
   }, []);
 
-  // Initialize theme from localStorage
+  // Save an account to recent list
+  const saveRecentAccount = (username: string) => {
+    if (!username || !username.trim()) return;
+    const cleanUsername = username.trim();
+    setRecentAccounts(prev => {
+      const updated = [cleanUsername, ...prev.filter(u => u !== cleanUsername)].slice(0, 6);
+      try {
+        localStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(updated));
+      } catch (e) {
+        console.error('Error saving recent accounts', e);
+      }
+      return updated;
+    });
+  };
+
+  // Remove a specific account from history
+  const confirmRemoveRecentAccount = (usernameToRemove: string) => {
+    setRecentAccounts(prev => {
+      const updated = prev.filter(u => u !== usernameToRemove);
+      try {
+        localStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(updated));
+      } catch (err) {
+        console.error('Error removing recent account', err);
+      }
+      return updated;
+    });
+    setAccountPendingDelete(null);
+    if (loginUsername === usernameToRemove) {
+      setLoginUsername('');
+    }
+  };
+
+  // Long-press handlers
+  const handlePressStart = (acc: string) => {
+    isLongPressTriggeredRef.current = false;
+    setHoldingAccount(acc);
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    
+    longPressTimerRef.current = setTimeout(() => {
+      isLongPressTriggeredRef.current = true;
+      setHoldingAccount(null);
+      setAccountPendingDelete(acc);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(50);
+      }
+    }, 550); // 550ms for long press
+  };
+
+  const handlePressEnd = (acc: string) => {
+    setHoldingAccount(null);
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    // If it was not a long press and no delete confirmation is open for this item, select it
+    if (!isLongPressTriggeredRef.current && accountPendingDelete !== acc) {
+      handleSelectAccount(acc);
+    }
+  };
+
+  const handlePressCancel = () => {
+    setHoldingAccount(null);
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  // Select an account from the list
+  const handleSelectAccount = (acc: string) => {
+    setLoginUsername(acc);
+    setIsDropdownOpen(false);
+    // Automatically focus password input for fast login
+    setTimeout(() => {
+      passwordInputRef.current?.focus();
+    }, 50);
+  };
+
+  // Handle Form Submission
+  const onFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loginUsername) {
+      saveRecentAccount(loginUsername);
+    }
+    if (submitHandler) {
+      submitHandler(e);
+    }
+  };
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setIsDropdownOpen(false);
+        setAccountPendingDelete(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Live Clock
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      setCurrentTime(
+        now.toLocaleTimeString('ar-YE', { 
+          hour: '2-digit', 
+          minute: '2-digit', 
+          second: '2-digit',
+          hour12: true 
+        })
+      );
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Initialize theme
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme') as 'dark' | 'light' | null;
-    if (savedTheme === 'light') {
-      setTheme('light');
-      document.body.classList.add('light-mode');
-    } else {
+    if (savedTheme === 'dark') {
       setTheme('dark');
       document.body.classList.remove('light-mode');
+    } else {
+      setTheme('light');
+      document.body.classList.add('light-mode');
     }
   }, []);
 
   const toggleTheme = () => {
-    if (theme === 'dark') {
-      setTheme('light');
-      document.body.classList.add('light-mode');
-      localStorage.setItem('theme', 'light');
-    } else {
+    if (theme === 'light') {
       setTheme('dark');
       document.body.classList.remove('light-mode');
       localStorage.setItem('theme', 'dark');
+    } else {
+      setTheme('light');
+      document.body.classList.add('light-mode');
+      localStorage.setItem('theme', 'light');
     }
   };
 
   return (
-    <div className="min-h-screen min-h-[100dvh] w-full flex items-center justify-center p-4 relative overflow-x-hidden bg-[var(--bg)] transition-colors duration-500 font-sans select-none dir-rtl" dir="rtl">
-      
-      {/* Floating Theme Toggle Button */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        className="fixed top-5 left-5 z-[100] w-12 h-12 rounded-full bg-[var(--toggle-bg)] backdrop-blur-md border border-[var(--card-border)] flex items-center justify-center text-[var(--toggle-icon)] text-xl cursor-pointer hover:scale-105 active:scale-95 transition-all shadow-lg"
-        title="تبديل الوضع الليلي / النهاري"
-      >
-        {theme === 'dark' ? <Moon className="w-5 h-5 text-amber-400" /> : <Sun className="w-5 h-5 text-amber-500" />}
-      </button>
-
-      {/* Animated Ambient Background */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
-        <div 
-          className="absolute w-[50vw] h-[50vw] max-w-[500px] max-h-[500px] rounded-full blur-[90px] opacity-[var(--blob-opacity)] top-[-15%] left-[-20%]"
-          style={{ 
-            background: 'radial-gradient(circle, #f7b731, #f5a623)',
-            animation: 'floatBlob 28s infinite alternate ease-in-out'
-          }}
-        />
-        <div 
-          className="absolute w-[60vw] h-[60vw] max-w-[600px] max-h-[600px] rounded-full blur-[90px] opacity-[var(--blob-opacity)] bottom-[-25%] right-[-25%]"
-          style={{ 
-            background: 'radial-gradient(circle, #0ea5e9, #0284c7)',
-            animation: 'floatBlob 32s infinite alternate ease-in-out',
-            animationDelay: '-4s'
-          }}
-        />
-        <div 
-          className="absolute w-[40vw] h-[40vw] max-w-[400px] max-h-[400px] rounded-full blur-[90px] opacity-[var(--blob-opacity)] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-          style={{ 
-            background: 'radial-gradient(circle, #10b981, #059669)',
-            animation: 'floatBlob 35s infinite alternate ease-in-out',
-            animationDelay: '-8s'
-          }}
-        />
+    <div 
+      className={`min-h-screen min-h-[100dvh] w-full flex flex-col justify-between items-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden transition-colors duration-500 ${
+        theme === 'light' 
+          ? 'bg-gradient-to-br from-[#f8fafc] via-[#f1f5f9] to-[#e2e8f0] text-slate-900' 
+          : 'bg-gradient-to-br from-[#0a0f1d] via-[#111c35] to-[#0c1527] text-white'
+      }`}
+      dir="rtl"
+    >
+      {/* Ambient Background Glow for Glassmorphic Depth */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
+        <div className={`absolute -top-[15%] -left-[10%] w-[55vw] h-[55vw] max-w-[650px] max-h-[650px] rounded-full blur-[120px] transition-opacity duration-500 ${
+          theme === 'light' ? 'bg-sky-200/50 opacity-80' : 'bg-blue-600/15 opacity-100'
+        }`} />
+        <div className={`absolute top-[30%] -right-[15%] w-[50vw] h-[50vw] max-w-[600px] max-h-[600px] rounded-full blur-[130px] transition-opacity duration-500 ${
+          theme === 'light' ? 'bg-amber-200/45 opacity-80' : 'bg-amber-500/10 opacity-100'
+        }`} />
+        <div className={`absolute -bottom-[20%] left-[20%] w-[60vw] h-[60vw] max-w-[700px] max-h-[700px] rounded-full blur-[140px] transition-opacity duration-500 ${
+          theme === 'light' ? 'bg-emerald-100/60 opacity-80' : 'bg-emerald-600/10 opacity-100'
+        }`} />
       </div>
 
-      {/* Main Glassmorphic Login Card */}
-      <div className="relative z-10 w-full max-w-[440px] p-6 sm:p-9 bg-[var(--card-bg)] backdrop-blur-xl border border-[var(--card-border)] rounded-[2.5rem] sm:rounded-[3rem] shadow-2xl transition-all duration-500 my-auto">
-        
-        {/* Card Border Glow Accent */}
-        <div className="absolute inset-0 rounded-[inherit] pointer-events-none p-[1.5px] bg-gradient-to-br from-amber-500/20 via-emerald-500/20 to-sky-500/20 -z-10 opacity-70" />
-
-        {/* Brand Section with Military Emblem */}
-        <div className="text-center mb-6">
-          <div className="inline-flex relative w-20 h-20 mb-3 items-center justify-center">
-            {/* Pulsing Golden Border Ring */}
-            <div 
-              className="absolute -inset-0.5 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 shadow-[0_0_15px_rgba(245,166,35,0.5)]"
-              style={{ animation: 'goldenPulse 2s infinite alternate' }}
-            />
-            {/* Inner Ring */}
-            <div className="absolute inset-[1.5px] rounded-[14px] bg-[var(--logo-ring-inner-bg)] flex items-center justify-center overflow-hidden p-2 text-amber-400">
-              <ShieldCheck className="w-10 h-10 drop-shadow-[0_0_10px_rgba(245,166,35,0.8)]" />
-            </div>
+      {/* Top Header Bar */}
+      <header className="relative z-20 w-full max-w-5xl mx-auto flex items-center justify-between py-2 px-2 sm:px-4">
+        <div className={`flex items-center gap-3 py-2 px-4 rounded-2xl backdrop-blur-xl border shadow-sm transition-colors duration-300 ${
+          theme === 'light' 
+            ? 'bg-white/80 border-slate-200/80 shadow-slate-200/50' 
+            : 'bg-slate-900/60 border-white/10'
+        }`}>
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center text-slate-950 shadow-md">
+            <ShieldCheck className="w-5 h-5" />
           </div>
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-            بوابة تسجيل الدخول
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 font-medium">
-            منظومة إدارة شؤون الأفراد والجاهزية القتالية
-          </p>
-
-          {/* Cloud Database Connected Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 mt-3 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <Database className="w-3.5 h-3.5" />
-            <span>قاعدة البيانات السحابية Supabase PostgreSQL</span>
-            {cloudStatus.checked && (
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            )}
+          <div>
+            <h2 className={`text-xs sm:text-sm font-bold tracking-tight ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+              منظومة شؤون الأفراد والسيطرة
+            </h2>
+            <p className={`text-[10px] sm:text-[11px] font-medium ${theme === 'light' ? 'text-slate-500' : 'text-slate-300'}`}>
+              بوابة الدخول الموحدة
+            </p>
           </div>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={submitHandler} className="flex flex-col gap-4">
-          
-          {/* Military Number / Username Input */}
-          <div className="relative">
-            <input
-              type="text"
-              required
-              value={loginUsername}
-              onChange={(e) => setLoginUsername(e.target.value)}
-              placeholder="الرقم العسكري أو اسم المستخدم"
-              autoComplete="username"
-              className="w-full py-3.5 pr-12 pl-4 bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--input-focus-border)] text-[var(--input-text)] placeholder-[var(--input-placeholder)] rounded-full font-sans text-sm outline-none transition-all duration-300 focus:ring-4 focus:ring-amber-500/10 shadow-inner"
-            />
-            <User className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--social-color)] pointer-events-none transition-colors" />
-          </div>
-
-          {/* Password Input */}
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              required
-              value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
-              onKeyDown={(e) => {
-                const isCaps = e.getModifierState && e.getModifierState('CapsLock');
-                setCapsLockActive(Boolean(isCaps));
-              }}
-              onKeyUp={(e) => {
-                const isCaps = e.getModifierState && e.getModifierState('CapsLock');
-                setCapsLockActive(Boolean(isCaps));
-              }}
-              placeholder="كلمة المرور المشفرة"
-              autoComplete="current-password"
-              className="w-full py-3.5 pr-12 pl-12 bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--input-focus-border)] text-[var(--input-text)] placeholder-[var(--input-placeholder)] rounded-full font-sans text-sm outline-none transition-all duration-300 focus:ring-4 focus:ring-amber-500/10 shadow-inner"
-            />
-            <Lock className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--social-color)] pointer-events-none transition-colors" />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--social-color)] hover:text-amber-400 transition-colors p-1 cursor-pointer"
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-
-          {/* Caps Lock Alert */}
-          {capsLockActive && (
-            <div className="text-amber-400 text-xs font-bold text-right flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-xl animate-fadeIn">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              <span>تنبيه: زر الحروف الكبيرة (Caps Lock) مفعل!</span>
+        <div className="flex items-center gap-2.5">
+          {currentTime && (
+            <div className={`hidden sm:flex items-center gap-2 py-2 px-3.5 rounded-2xl text-xs font-mono backdrop-blur-xl border shadow-sm transition-colors duration-300 ${
+              theme === 'light' 
+                ? 'bg-white/80 border-slate-200/80 text-slate-700' 
+                : 'bg-slate-900/60 border-white/10 text-slate-200'
+            }`}>
+              <Clock className="w-3.5 h-3.5 text-amber-500" />
+              <span>{currentTime}</span>
             </div>
           )}
 
-          {/* Optional OTP 2FA Switcher */}
-          <div className="bg-slate-900/30 border border-[var(--input-border)] p-3 rounded-2xl space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-xs font-bold text-[var(--text-primary)]">رمز التحقق الثنائي (اختياري)</span>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  checked={otpEnabled} 
-                  onChange={(e) => {
-                    setOtpEnabled(e.target.checked);
-                    if (!e.target.checked) setOtpValue('');
-                  }}
-                  className="sr-only peer" 
-                />
-                <div className="w-8 h-4.5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:content-[''] after:content-[''] after:absolute after:top-[2px] after:right-[16px] after:bg-white after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-amber-500"></div>
-              </label>
-            </div>
-
-            {otpEnabled && (
-              <div className="space-y-2 animate-fadeIn pt-1">
-                <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[10px] p-2 rounded-lg flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 shrink-0" />
-                  <span>أدخل رمز التحقق المكون من 6 أرقام</span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={otpValue}
-                    onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, ''))}
-                    placeholder="أدخل رمز (OTP) المكون من 6 أرقام"
-                    className="w-full py-2.5 pr-10 pl-4 bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-amber-500 text-[var(--input-text)] rounded-xl font-mono text-center tracking-widest text-xs outline-none"
-                  />
-                  <LockKeyhole className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--social-color)]" />
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Options Row (Remember Checkbox + Forgot Password Link) */}
-          <div className="flex items-center justify-between text-xs my-0.5">
-            <label className="flex items-center gap-2 cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-4.5 h-4.5 rounded border border-[var(--remember-check-border)] accent-amber-500 cursor-pointer"
-              />
-              <span>تذكر الجلسة</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setShowForgotHelp(true)}
-              className="text-[var(--link-color)] hover:text-[var(--link-hover)] transition-colors font-medium hover:underline cursor-pointer"
-            >
-              نسيت كلمة المرور؟
-            </button>
-          </div>
-
-          {/* Error Message Box */}
-          {loginError && (
-            <div className="text-red-400 bg-red-500/10 border border-red-500/20 p-3 rounded-2xl text-xs text-center font-medium animate-fadeIn">
-              {loginError}
-            </div>
-          )}
-
-          {/* Main Login Button */}
-          <button
-            type="submit"
-            disabled={loadingAuth}
-            className="w-full py-3.5 px-6 rounded-full font-bold text-sm text-[var(--btn-text)] shadow-lg hover:shadow-amber-500/30 active:scale-[0.98] disabled:opacity-70 transition-all cursor-pointer flex items-center justify-center gap-2 text-slate-950 mt-1"
-            style={{
-              background: 'linear-gradient(135deg, #f5a623, #d97706, #f5a623)',
-              backgroundSize: '200% 200%',
-              animation: 'shimmerBtn 4s ease-in-out infinite'
-            }}
-          >
-            {loadingAuth ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <>
-                <span>تسجيل الدخول للنظام</span>
-                <ArrowLeft className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Unified SSO Divider & Button */}
-        <div className="mt-6 flex flex-col items-center gap-3">
-          <div className="w-full flex items-center gap-3 text-xs text-[var(--text-muted)]">
-            <div className="flex-1 h-[1px] bg-[var(--divider-color)]" />
-            <span>أو عبر النفاذ الموحد</span>
-            <div className="flex-1 h-[1px] bg-[var(--divider-color)]" />
-          </div>
-
-          {/* Google Workspace SSO */}
+          {/* Theme Switcher Button */}
           <button
             type="button"
-            onClick={handleGoogleLogin}
-            disabled={loadingAuth}
-            className="w-full py-2.5 px-4 rounded-full bg-[var(--social-bg)] border border-[var(--social-border)] text-[var(--text-primary)] hover:bg-[var(--social-hover-bg)] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            onClick={toggleTheme}
+            className={`w-10 h-10 rounded-2xl backdrop-blur-xl border flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer ${
+              theme === 'light'
+                ? 'bg-white/90 border-slate-200 text-amber-600 hover:bg-white shadow-slate-200/60'
+                : 'bg-slate-900/70 border-white/10 text-amber-400 hover:bg-slate-900'
+            }`}
+            title="تبديل المظهر (نهاري / ليلي)"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l3.66-2.85z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-            <span>Google Workspace الدخول الموحد</span>
+            {theme === 'light' ? <Moon className="w-4 h-4 text-slate-700" /> : <Sun className="w-4 h-4 text-amber-400" />}
           </button>
         </div>
+      </header>
 
-        {/* Footer info */}
-        <div className="text-center text-[11px] text-[var(--text-muted)] mt-5">
-          منظومة إدارة أفراد اللواء • قيادة السيطرة والعمليات
+      {/* Main Daylight Glass Card */}
+      <main className="relative z-10 w-full max-w-[440px] my-auto py-6">
+        <div className={`rounded-[2.25rem] p-7 sm:p-9 backdrop-blur-2xl border transition-all duration-300 relative overflow-visible ${
+          theme === 'light'
+            ? 'bg-white/90 border-white/90 shadow-[0_20px_50px_rgba(15,23,42,0.08)]'
+            : 'bg-slate-900/70 border-white/15 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.6)]'
+        }`}>
+          
+          {/* Subtle Top Border Glass Highlight */}
+          <div className="absolute top-0 inset-x-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/80 to-transparent pointer-events-none" />
+
+          {/* Emblem & Main Title */}
+          <div className="text-center mb-6">
+            <div className="inline-flex relative mb-3.5">
+              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center border shadow-sm transition-colors ${
+                theme === 'light'
+                  ? 'bg-gradient-to-br from-amber-50 to-amber-100/70 border-amber-200/80 text-amber-600'
+                  : 'bg-gradient-to-br from-amber-400/20 via-amber-500/10 to-transparent border-amber-400/30 text-amber-400'
+              }`}>
+                <ShieldCheck className="w-8 h-8 drop-shadow-sm" />
+              </div>
+              <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 shadow-sm">
+                <Sparkles className="w-3 h-3" />
+              </div>
+            </div>
+
+            <h1 className={`text-2xl sm:text-3xl font-extrabold tracking-tight ${
+              theme === 'light' ? 'text-slate-900' : 'text-white'
+            }`}>
+              تسجيل الدخول
+            </h1>
+            <p className={`text-xs sm:text-sm mt-1 font-medium leading-relaxed ${
+              theme === 'light' ? 'text-slate-600' : 'text-slate-300'
+            }`}>
+              أدخل بيانات الاعتماد للمتابعة إلى المنظومة
+            </p>
+          </div>
+
+          {/* Login Form */}
+          <form onSubmit={onFormSubmit} className="space-y-4 sm:space-y-4.5">
+            
+            {/* Username / Military Number Input with Saved Accounts Dropdown */}
+            <div className="space-y-1.5 text-right relative" ref={dropdownRef}>
+              <div className="flex items-center justify-between">
+                <label className={`block text-xs font-bold tracking-wide ${
+                  theme === 'light' ? 'text-slate-800' : 'text-slate-200'
+                }`}>
+                  الرقم العسكري أو اسم المستخدم
+                </label>
+                
+                {recentAccounts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                    className={`text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                      theme === 'light' ? 'text-amber-700 hover:text-amber-800' : 'text-amber-400 hover:text-amber-300'
+                    }`}
+                  >
+                    <History className="w-3 h-3" />
+                    <span>الحسابات السابقة ({recentAccounts.length})</span>
+                    <ChevronDown className={`w-3 h-3 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+              </div>
+
+              <div className="relative group">
+                <input
+                  type="text"
+                  required
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  onFocus={() => {
+                    if (recentAccounts.length > 0) setIsDropdownOpen(true);
+                  }}
+                  placeholder="أدخل الرقم العسكري أو اسم المستخدم"
+                  autoComplete="username"
+                  className={`w-full py-3.5 pr-11 pl-10 rounded-2xl text-sm font-medium outline-none transition-all duration-200 shadow-sm ${
+                    theme === 'light'
+                      ? 'bg-slate-50/90 border border-slate-200/90 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15'
+                      : 'bg-slate-950/75 border border-slate-700/80 text-white placeholder:text-slate-400 focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20'
+                  }`}
+                />
+                <User className={`absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 pointer-events-none transition-colors ${
+                  theme === 'light' ? 'text-amber-600' : 'text-amber-400'
+                }`} />
+
+                {recentAccounts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                    className={`absolute left-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      theme === 'light' ? 'text-slate-400 hover:text-slate-700' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                    title="عرض الحسابات الأخيرة"
+                  >
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {/* Saved Accounts Interactive Dropdown (No static X button, long-press to reveal delete) */}
+              {isDropdownOpen && recentAccounts.length > 0 && (
+                <div className={`absolute top-full right-0 left-0 mt-1.5 z-50 rounded-2xl p-1.5 border shadow-2xl backdrop-blur-2xl animate-fadeIn ${
+                  theme === 'light'
+                    ? 'bg-white/95 border-slate-200 text-slate-900 shadow-slate-300/60'
+                    : 'bg-slate-900/95 border-slate-700 text-white shadow-black/80'
+                }`}>
+                  <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 flex items-center justify-between border-b border-slate-100 pb-1 mb-1">
+                    <span>اختر حساباً للدخول:</span>
+                    <span className="text-[10px] text-amber-500 font-normal">
+                      اضغط مطولاً على الحساب للحذف
+                    </span>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto space-y-1 custom-scrollbar">
+                    {recentAccounts.map((acc, index) => {
+                      const isHolding = holdingAccount === acc;
+                      const isPendingDelete = accountPendingDelete === acc;
+                      const isSelected = loginUsername === acc;
+
+                      return (
+                        <div
+                          key={acc}
+                          onMouseDown={() => handlePressStart(acc)}
+                          onMouseUp={() => handlePressEnd(acc)}
+                          onMouseLeave={handlePressCancel}
+                          onTouchStart={() => handlePressStart(acc)}
+                          onTouchEnd={() => handlePressEnd(acc)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setAccountPendingDelete(acc);
+                          }}
+                          className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold select-none cursor-pointer transition-all ${
+                            isPendingDelete
+                              ? 'bg-red-500/15 border border-red-500/40 text-red-500'
+                              : isHolding
+                                ? 'scale-[0.98] bg-amber-500/20 ring-2 ring-amber-400'
+                                : isSelected
+                                  ? (theme === 'light' ? 'bg-amber-50 text-amber-900 border border-amber-200' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30')
+                                  : (theme === 'light' ? 'hover:bg-slate-100 text-slate-800' : 'hover:bg-slate-800 text-slate-200')
+                          }`}
+                        >
+                          {/* Account Info or Confirmation View */}
+                          {isPendingDelete ? (
+                            <div className="flex items-center justify-between w-full gap-2 animate-fadeIn" onClick={(e) => e.stopPropagation()}>
+                              <div className="flex items-center gap-1.5 text-red-600 font-bold text-xs truncate">
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>حذف {acc}؟</span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => confirmRemoveRecentAccount(acc)}
+                                  className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold transition-all shadow-xs cursor-pointer"
+                                >
+                                  تأكيد الحذف
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAccountPendingDelete(null)}
+                                  className="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-[10px] font-bold transition-all cursor-pointer"
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                  theme === 'light' ? 'bg-slate-200 text-slate-700' : 'bg-slate-800 text-slate-300'
+                                }`}>
+                                  <User className="w-3.5 h-3.5" />
+                                </div>
+                                <span className="font-mono text-xs truncate">{acc}</span>
+                                {index === 0 && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                                    الأحدث
+                                  </span>
+                                )}
+                              </div>
+
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                {isHolding ? 'جاري الفتح للحذف...' : 'انقر للدخول'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Quick Clickable Badges / Chips under the username input (clean, no visible X, long-press to delete) */}
+              {recentAccounts.length > 0 && !isDropdownOpen && (
+                <div className="flex items-center gap-1.5 pt-1 overflow-x-auto no-scrollbar py-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 shrink-0">سريع:</span>
+                  {recentAccounts.slice(0, 3).map((acc) => {
+                    const isPendingDelete = accountPendingDelete === acc;
+                    const isHolding = holdingAccount === acc;
+                    const isSelected = loginUsername === acc;
+
+                    return isPendingDelete ? (
+                      <div 
+                        key={acc} 
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-red-500/15 border border-red-500/40 text-red-600 animate-fadeIn text-[11px]"
+                      >
+                        <span className="font-bold font-mono">حذف {acc}؟</span>
+                        <button
+                          type="button"
+                          onClick={() => confirmRemoveRecentAccount(acc)}
+                          className="px-1.5 py-0.5 bg-red-600 text-white rounded text-[9px] font-bold cursor-pointer"
+                        >
+                          نعم
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAccountPendingDelete(null)}
+                          className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[9px] font-bold cursor-pointer"
+                        >
+                          لا
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        key={acc}
+                        type="button"
+                        onMouseDown={() => handlePressStart(acc)}
+                        onMouseUp={() => handlePressEnd(acc)}
+                        onMouseLeave={handlePressCancel}
+                        onTouchStart={() => handlePressStart(acc)}
+                        onTouchEnd={() => handlePressEnd(acc)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setAccountPendingDelete(acc);
+                        }}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border select-none transition-all cursor-pointer active:scale-95 ${
+                          isHolding
+                            ? 'scale-[0.97] bg-amber-500/25 ring-2 ring-amber-400'
+                            : isSelected
+                              ? (theme === 'light' ? 'bg-amber-100/80 border-amber-300 text-amber-900 shadow-xs' : 'bg-amber-500/20 border-amber-400 text-amber-300')
+                              : (theme === 'light' ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700')
+                        }`}
+                        title="انقر للاختيار • اضغط مطولاً للحذف"
+                      >
+                        <User className="w-3 h-3 text-amber-500" />
+                        <span className="font-mono">{acc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Password Input */}
+            <div className="space-y-1.5 text-right">
+              <label className={`block text-xs font-bold tracking-wide ${
+                theme === 'light' ? 'text-slate-800' : 'text-slate-200'
+              }`}>
+                كلمة المرور
+              </label>
+              <div className="relative group">
+                <input
+                  ref={passwordInputRef}
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  onKeyDown={(e) => {
+                    const isCaps = e.getModifierState && e.getModifierState('CapsLock');
+                    setCapsLockActive(Boolean(isCaps));
+                  }}
+                  onKeyUp={(e) => {
+                    const isCaps = e.getModifierState && e.getModifierState('CapsLock');
+                    setCapsLockActive(Boolean(isCaps));
+                  }}
+                  placeholder="••••••••••••"
+                  autoComplete="current-password"
+                  className={`w-full py-3.5 pr-11 pl-11 rounded-2xl text-sm font-medium outline-none transition-all duration-200 shadow-sm ${
+                    theme === 'light'
+                      ? 'bg-slate-50/90 border border-slate-200/90 text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15'
+                      : 'bg-slate-950/75 border border-slate-700/80 text-white placeholder:text-slate-400 focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20'
+                  }`}
+                />
+                <Lock className={`absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 pointer-events-none transition-colors ${
+                  theme === 'light' ? 'text-amber-600' : 'text-amber-400'
+                }`} />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className={`absolute left-3 top-1/2 -translate-y-1/2 transition-colors p-1.5 cursor-pointer rounded-lg ${
+                    theme === 'light'
+                      ? 'text-slate-400 hover:text-slate-800'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                  title={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {/* CapsLock Alert Banner */}
+            {capsLockActive && (
+              <div className={`px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 border animate-fadeIn font-semibold ${
+                theme === 'light'
+                  ? 'bg-amber-50 text-amber-900 border-amber-300'
+                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              }`}>
+                <AlertCircle className={`w-4 h-4 shrink-0 ${theme === 'light' ? 'text-amber-600' : 'text-amber-400'}`} />
+                <span>تنبيه: زر الحروف الكبيرة (Caps Lock) مفعّل حالياً</span>
+              </div>
+            )}
+
+            {/* Remember Me & Help Options */}
+            <div className="flex items-center justify-between text-xs pt-0.5">
+              <label className={`flex items-center gap-2 cursor-pointer select-none font-semibold ${
+                theme === 'light' ? 'text-slate-700' : 'text-slate-200'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 rounded-md border-slate-300 bg-white text-amber-500 focus:ring-amber-400 focus:ring-offset-0 cursor-pointer"
+                />
+                <span>تذكر بيانات الدخول</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setShowSupportModal(true)}
+                className={`font-bold hover:underline flex items-center gap-1 cursor-pointer transition-colors ${
+                  theme === 'light'
+                    ? 'text-amber-700 hover:text-amber-800'
+                    : 'text-amber-400 hover:text-amber-300'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>مساعدة الدخول</span>
+              </button>
+            </div>
+
+            {/* Error Banner with High Contrast */}
+            {loginError && (
+              <div className="text-red-800 bg-red-50 border border-red-200 px-4 py-3 rounded-2xl text-xs flex items-center gap-2.5 leading-relaxed animate-fadeIn font-semibold">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={loadingAuth}
+              className="w-full py-3.5 px-6 rounded-2xl font-bold text-sm bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-slate-950 shadow-lg shadow-amber-500/25 active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none transition-all flex items-center justify-center gap-2 cursor-pointer mt-2"
+            >
+              {loadingAuth ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>جارٍ التحقق وتأكيد الدخول...</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span>دخول المنظومة</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Card Footer */}
+          <div className={`mt-6 pt-4 border-t text-center flex items-center justify-center gap-2 text-[11px] font-medium ${
+            theme === 'light'
+              ? 'border-slate-200/80 text-slate-500'
+              : 'border-white/10 text-slate-300'
+          }`}>
+            <LockKeyhole className="w-3.5 h-3.5 text-emerald-600" />
+            <span>بوابة رسمية مشفرة ومؤمنة بالكامل</span>
+          </div>
+
         </div>
+      </main>
 
-      </div>
+      {/* Official Bottom Footer */}
+      <footer className={`relative z-20 w-full text-center py-2 text-xs font-medium ${
+        theme === 'light' ? 'text-slate-500' : 'text-slate-300'
+      }`}>
+        <span>منظومة إدارة شؤون الأفراد والسيطرة • جميع الحقوق محفوظة © {new Date().getFullYear()}</span>
+      </footer>
 
-      {/* Forgot Password / Support Modal */}
-      {showForgotHelp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn" dir="rtl">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 relative shadow-2xl text-slate-200">
+      {/* Support / Password Assistance Modal */}
+      {showSupportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-sm animate-fadeIn" dir="rtl">
+          <div className={`w-full max-w-md border rounded-3xl p-6 sm:p-7 shadow-2xl relative backdrop-blur-xl ${
+            theme === 'light'
+              ? 'bg-white border-slate-200 text-slate-900'
+              : 'bg-slate-900/95 border-white/15 text-white'
+          }`}>
             <button
               type="button"
-              onClick={() => setShowForgotHelp(false)}
-              className="absolute top-4 left-4 p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-all cursor-pointer"
+              onClick={() => setShowSupportModal(false)}
+              className={`absolute top-4 left-4 p-1.5 rounded-xl transition-colors cursor-pointer ${
+                theme === 'light'
+                  ? 'text-slate-400 hover:text-slate-900 hover:bg-slate-100'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
             >
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-amber-400 font-bold border-b border-slate-800 pb-3 mb-4 text-sm">
+            <div className="flex items-center gap-2.5 text-amber-700 font-bold border-b border-slate-200 pb-3 mb-4 text-sm">
               <ShieldCheck className="w-5 h-5" />
-              <span>إجراءات استعادة كلمة المرور العسكرية</span>
+              <span>إرشادات الدخول والدعم الفني</span>
             </div>
 
-            <div className="space-y-3 text-xs leading-relaxed text-slate-300">
+            <div className={`space-y-3.5 text-xs leading-relaxed font-medium ${
+              theme === 'light' ? 'text-slate-700' : 'text-slate-200'
+            }`}>
               <p>
-                نظراً لحساسية وسرية البيانات داخل المنظومة الرقمية للسيطرة والقوة، يرجى التواصل مع مسؤول تكنولوجيا المعلومات أو ركن القوة البشرية لإعادة ضبط كلمة المرور.
+                لتسجيل الدخول، يرجى كتابة الرقم العسكري أو اسم المستخدم مع كلمة المرور الخاصة بحسابك في قاعدة البيانات السحابية.
               </p>
-
-              <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
-                <div className="font-bold text-amber-400 text-xs">نقاط الاتصال المعتمدة:</div>
-                <div className="flex justify-between border-b border-slate-800/80 pb-1 text-[11px]">
-                  <span>رئيس مركز العمليات الرقمية:</span>
-                  <span className="font-mono text-amber-400">تحويلة 4015</span>
+              <div className={`p-4 rounded-2xl border space-y-2.5 ${
+                theme === 'light'
+                  ? 'bg-slate-50 border-slate-200/80 text-slate-800'
+                  : 'bg-slate-950/70 border-white/10 text-slate-200'
+              }`}>
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>في حال نسيان كلمة المرور، يرجى التواصل مع مسؤول شؤون الأفراد أو مسؤول النظام المعتمد.</span>
                 </div>
-                <div className="flex justify-between text-[11px]">
-                  <span>ركن القوة البشرية والضباط:</span>
-                  <span className="font-mono text-amber-400">تحويلة 8820</span>
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>تأكد من إدخال الأحرف بدقة والتحقق من حالة مفتاح الحروف الكبيرة (Caps Lock).</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-6 flex justify-end">
               <button
                 type="button"
-                onClick={() => setShowForgotHelp(false)}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
+                onClick={() => setShowSupportModal(false)}
+                className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
               >
                 إغلاق
               </button>

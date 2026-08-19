@@ -289,7 +289,7 @@ export default function GuardRosterGenerator({
             <Filter className="w-4 h-4 text-slate-500" />
             <span className="text-xs font-bold text-slate-600 dark:text-slate-300">الوحدة:</span>
             <select
-              value={selectedUnitFilter}
+              value={selectedUnitFilter || 'ALL'}
               onChange={(e) => setSelectedUnitFilter(e.target.value)}
               className="bg-transparent text-xs font-bold text-slate-900 dark:text-white outline-none cursor-pointer"
             >

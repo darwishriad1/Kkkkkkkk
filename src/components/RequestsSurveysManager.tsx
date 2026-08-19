@@ -512,7 +512,7 @@ export default function RequestsSurveysManager({
           
           {/* Category Filter */}
           <select
-            value={categoryFilter}
+            value={categoryFilter || 'ALL'}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 font-bold"
           >
@@ -525,7 +525,7 @@ export default function RequestsSurveysManager({
 
           {/* Status Filter */}
           <select
-            value={statusFilter}
+            value={statusFilter || 'ALL'}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 font-bold"
           >
@@ -539,7 +539,7 @@ export default function RequestsSurveysManager({
 
           {/* Unit Filter */}
           <select
-            value={unitFilter}
+            value={unitFilter || 'ALL'}
             onChange={(e) => setUnitFilter(e.target.value)}
             className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-500 font-bold"
           >
@@ -691,7 +691,7 @@ export default function RequestsSurveysManager({
                   <div className="space-y-1.5">
                     <label className="font-bold text-slate-200 block">تصنيف الطلب *</label>
                     <select
-                      value={newCategory}
+                      value={newCategory || 'تحديث بيانات'}
                       onChange={(e: any) => setNewCategory(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-emerald-500 font-bold"
                     >
@@ -763,7 +763,7 @@ export default function RequestsSurveysManager({
                   {(newTargetScope === 'battalion' || newTargetScope === 'company') && (
                     <div className="pt-2">
                       <select
-                        value={newTargetId}
+                        value={newTargetId || ''}
                         onChange={(e) => setNewTargetId(e.target.value)}
                         className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
                       >
@@ -778,7 +778,7 @@ export default function RequestsSurveysManager({
                   {newTargetScope === 'single' && (
                     <div className="pt-2">
                       <select
-                        value={newTargetId}
+                        value={newTargetId || ''}
                         onChange={(e) => setNewTargetId(e.target.value)}
                         className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-bold"
                       >
@@ -807,7 +807,7 @@ export default function RequestsSurveysManager({
                   <div className="space-y-1.5">
                     <label className="font-bold text-slate-200 block">التكرار الدوري</label>
                     <select
-                      value={newFrequency}
+                      value={newFrequency || 'مرة واحدة'}
                       onChange={(e: any) => setNewFrequency(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-white font-bold"
                     >

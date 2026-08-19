@@ -542,7 +542,7 @@ export default function SoldierMovementHistoryModal({
 
               {/* Type Filter */}
               <select
-                value={typeFilter}
+                value={typeFilter || 'all'}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="bg-slate-950 border border-slate-750 text-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold focus:outline-none cursor-pointer"
               >
@@ -645,7 +645,7 @@ export default function SoldierMovementHistoryModal({
                       <div>
                         <label className="block text-[11px] font-bold text-slate-400 mb-1">نوع الحركة / التكليف *</label>
                         <select
-                          value={formType}
+                          value={formType || 'نقل إداري'}
                           onChange={(e) => setFormType(e.target.value as any)}
                           className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl px-3 py-2 focus:outline-none focus:border-amber-500 font-bold"
                           required
@@ -673,7 +673,7 @@ export default function SoldierMovementHistoryModal({
                       <div>
                         <label className="block text-[11px] font-bold text-slate-400 mb-1">إلى الوحدة / الموقع الجديد *</label>
                         <select
-                          value={formToUnitId}
+                          value={formToUnitId || ''}
                           onChange={(e) => {
                             setFormToUnitId(e.target.value);
                             const u = units.find(unit => unit.id === e.target.value);
@@ -705,7 +705,7 @@ export default function SoldierMovementHistoryModal({
                           الجهة المصدرة للأمر *
                         </label>
                         <select
-                          value={formIssuedBy}
+                          value={formIssuedBy || 'قيادة اللواء'}
                           onChange={(e) => setFormIssuedBy(e.target.value)}
                           className="w-full bg-slate-900 border border-amber-500/50 text-white rounded-xl px-3 py-2 focus:outline-none focus:border-amber-400 font-bold"
                         >

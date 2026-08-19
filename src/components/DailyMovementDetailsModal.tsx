@@ -836,7 +836,7 @@ ${movementData.overdueCount > 0 ? `*⚠️ المتأخرون عن المواص�
                   <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-300">
                     <Filter className="w-3.5 h-3.5 text-teal-400" />
                     <select
-                      value={selectedUnitFilter}
+                      value={selectedUnitFilter || 'all'}
                       onChange={(e) => setSelectedUnitFilter(e.target.value)}
                       className="bg-transparent text-white text-xs outline-none cursor-pointer"
                     >

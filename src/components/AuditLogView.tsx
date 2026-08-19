@@ -112,7 +112,7 @@ export default function AuditLogView({ logs, onClearLogs, currentUserRole }: Aud
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-slate-400" />
             <select
-              value={actionFilter}
+              value={actionFilter || 'all'}
               onChange={(e) => setActionFilter(e.target.value)}
               className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
             >

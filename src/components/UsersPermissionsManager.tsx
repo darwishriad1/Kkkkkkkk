@@ -1255,7 +1255,7 @@ export default function UsersPermissionsManager({
 
               {/* Filter Role */}
               <select
-                value={filterRole}
+                value={filterRole || 'all'}
                 onChange={(e) => setFilterRole(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none"
               >
@@ -1269,7 +1269,7 @@ export default function UsersPermissionsManager({
 
               {/* Filter Unit */}
               <select
-                value={filterUnit}
+                value={filterUnit || 'all'}
                 onChange={(e) => setFilterUnit(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none max-w-xs"
               >
@@ -1281,7 +1281,7 @@ export default function UsersPermissionsManager({
 
               {/* Filter Status */}
               <select
-                value={filterStatus}
+                value={filterStatus || 'all'}
                 onChange={(e) => setFilterStatus(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-xl p-2 text-xs font-bold focus:outline-none"
               >
@@ -2061,7 +2061,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">الرتبة العسكرية</label>
                   <select
-                    value={formRank}
+                    value={formRank || 'رائد'}
                     onChange={(e) => setFormRank(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >
@@ -2164,7 +2164,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">الصلاحية ومستوى السيطرة</label>
                   <select
-                    value={formRole}
+                    value={formRole || 'data_writer'}
                     onChange={(e) => setFormRole(e.target.value as UserRole)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >
@@ -2192,7 +2192,7 @@ export default function UsersPermissionsManager({
                   <label className="block font-bold text-emerald-900">تحديد الوحدة والارتباط العسكري</label>
                   <p className="text-[10px] text-emerald-600 leading-normal">سيقتصر نطاق الحساب على تحضير وعرض بيانات الوحدة المحددة أدناه:</p>
                   <select
-                    value={formUnitId}
+                    value={formUnitId || ''}
                     onChange={(e) => setFormUnitId(e.target.value)}
                     className="w-full bg-white border border-emerald-200 rounded-lg p-2 font-bold focus:outline-none"
                   >
@@ -2218,7 +2218,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">حالة الحساب الأمنية</label>
                   <select
-                    value={formStatus}
+                    value={formStatus || 'active'}
                     onChange={(e) => setFormStatus(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >
@@ -2306,7 +2306,7 @@ export default function UsersPermissionsManager({
               <div>
                 <label className="block font-bold text-slate-700 mb-1">المفوض الأصلي (منح الميزة)</label>
                 <select
-                  value={delFrom}
+                  value={delFrom || ''}
                   onChange={(e) => setDelFrom(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold focus:outline-none"
                 >
@@ -2320,7 +2320,7 @@ export default function UsersPermissionsManager({
               <div>
                 <label className="block font-bold text-slate-700 mb-1">المفوض إليه (الحصول على الصلاحيات)</label>
                 <select
-                  value={delTo}
+                  value={delTo || ''}
                   onChange={(e) => setDelTo(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 font-bold focus:outline-none"
                 >
@@ -2433,7 +2433,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1 font-sans">نطاق السيطرة الجغرافية/التنظيمية</label>
                   <select
-                    value={roleFormScope}
+                    value={roleFormScope || 'all'}
                     onChange={(e) => setRoleFormScope(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >
@@ -2709,7 +2709,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1 font-sans">الدور الأساسي الأول (أ):</label>
                   <select
-                    value={compareRoleA}
+                    value={compareRoleA || 'admin'}
                     onChange={(e) => setCompareRoleA(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >
@@ -2721,7 +2721,7 @@ export default function UsersPermissionsManager({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1 font-sans">الدور المقارن الثاني (ب):</label>
                   <select
-                    value={compareRoleB}
+                    value={compareRoleB || 'commander_unit'}
                     onChange={(e) => setCompareRoleB(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl p-2 font-bold focus:outline-none"
                   >

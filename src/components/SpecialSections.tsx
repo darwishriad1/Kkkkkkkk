@@ -676,7 +676,7 @@ export default function SpecialSections({
               <div>
                 <label className="block text-slate-700 mb-1">اختر الفرد / الضابط:</label>
                 <select
-                  value={selectedSoldierId}
+                  value={selectedSoldierId || ''}
                   onChange={(e) => setSelectedSoldierId(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:outline-none focus:border-emerald-600"
                   required
@@ -695,7 +695,7 @@ export default function SpecialSections({
                 <div>
                   <label className="block text-slate-700 mb-1">نوع التصريح / الإجازة:</label>
                   <select
-                    value={leaveType}
+                    value={leaveType || 'إجازة عادية'}
                     onChange={(e) => setLeaveType(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   >
@@ -757,7 +757,7 @@ export default function SpecialSections({
               <div>
                 <label className="block text-slate-700 mb-1">الفرد المستحق:</label>
                 <select
-                  value={promotedSoldierId}
+                  value={promotedSoldierId || ''}
                   onChange={(e) => setPromotedSoldierId(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   required
@@ -772,7 +772,7 @@ export default function SpecialSections({
               <div>
                 <label className="block text-slate-700 mb-1">الرتبة الجديدة المقترحة:</label>
                 <select
-                  value={newRank}
+                  value={newRank || 'عريف'}
                   onChange={(e) => setNewRank(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                 >
@@ -822,7 +822,7 @@ export default function SpecialSections({
               <div>
                 <label className="block text-slate-700 mb-1">اسم الفرد / أسرة الشهيد أو الجريح:</label>
                 <select
-                  value={welfareSoldierId}
+                  value={welfareSoldierId || ''}
                   onChange={(e) => setWelfareSoldierId(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   required
@@ -838,7 +838,7 @@ export default function SpecialSections({
                 <div>
                   <label className="block text-slate-700 mb-1">الفئة:</label>
                   <select
-                    value={welfareCategory}
+                    value={welfareCategory || 'مساعدة مالية'}
                     onChange={(e) => setWelfareCategory(e.target.value as any)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   >
@@ -898,7 +898,7 @@ export default function SpecialSections({
               <div>
                 <label className="block text-slate-700 mb-1">الفرد المستلم:</label>
                 <select
-                  value={equipmentSoldierId}
+                  value={equipmentSoldierId || ''}
                   onChange={(e) => setEquipmentSoldierId(e.target.value)}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold"
                   required
